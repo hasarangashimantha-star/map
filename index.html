@@ -33,6 +33,7 @@
   #map{ position:absolute; inset:0; }
 
   .leaflet-tile-pane{ filter: saturate(0.85) brightness(0.95) sepia(0.08); }
+  #map.satellite-on .leaflet-tile-pane{ filter:none; }
 
   /* ---------- Top bar ---------- */
   #topbar{
@@ -287,6 +288,7 @@
 
   <div id="controls">
     <button class="icon-btn" id="locate-btn" title="Center on me">◎</button>
+    <button class="icon-btn" id="layer-btn" title="Toggle satellite view">🛰️</button>
     <button class="pill-btn" id="place-me-btn" title="Set my location manually" style="display:none;">📍 Place me</button>
     <div id="accuracy-tag"></div>
   </div>
@@ -378,13 +380,23 @@
     iconAnchor:[11,11]
   });
 
+  var streetLayer, satelliteLayer;
+  var onSatellite = false;
+
   function initMap(){
     map = L.map('map', { zoomControl:false, attributionControl:true }).setView([37.7749,-122.4194], 15);
     L.control.zoom({ position:'bottomright' }).addTo(map);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+
+    streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom:19,
       attribution:'&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    });
+    satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom:19,
+      attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics'
+    });
+
+    streetLayer.addTo(map);
     markerLayer = L.layerGroup().addTo(map);
 
     map.on('click', function(e){
@@ -396,6 +408,42 @@
       pendingLatLng = e.latlng;
       openModal();
     });
+  }
+
+  document.getElementById('layer-btn').addEventListener('click', function(){
+    onSatellite = !onSatellite;
+    var btn = this;
+    if(onSatellite){
+      map.removeLayer(streetLayer);
+      satelliteLayer.addTo(map);
+      document.getElementById('map').classList.add('satellite-on');
+      btn.classList.add('admin-on');
+      btn.textContent = '🗺️';
+      btn.title = 'Switch to street map';
+      checkSatelliteLoaded();
+    } else {
+      map.removeLayer(satelliteLayer);
+      streetLayer.addTo(map);
+      document.getElementById('map').classList.remove('satellite-on');
+      btn.classList.remove('admin-on');
+      btn.textContent = '🛰️';
+      btn.title = 'Switch to satellite view';
+    }
+  });
+
+  var satTileOk = 0, satTileFail = 0, satChecked = false;
+  satelliteLayer.on('tileload', function(){ satTileOk++; });
+  satelliteLayer.on('tileerror', function(){ satTileFail++; });
+
+  function checkSatelliteLoaded(){
+    satTileOk = 0; satTileFail = 0; satChecked = false;
+    setTimeout(function(){
+      if(!onSatellite) return;
+      if(satTileOk === 0 && satTileFail > 0){
+        toast('Satellite tiles are blocked in this preview — open the artifact in its own browser tab to see them');
+        document.getElementById('layer-btn').click(); // revert to street view
+      }
+    }, 3500);
   }
 
   function renderPoints(){
